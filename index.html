@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Space Fighter - Ultimate Edition</title>
+    <style>
+        body {
+            background: #000;
+            display: flex;
+            justify-content: center;
+            padding: 10px;
+            margin: 0;
+        }
+        canvas {
+            border: 4px solid #fff;
+            background: #020210;
+        }
+    </style>
+</head>
+<body>
+<canvas id="game" width="480" height="650"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// GAME DATA
+let game = {
+  score: 0,
+  lives: 3,
+  level: 1,
+  over: false,
+  started: false, // NEW: game start state
+  bullets: [],
+  enemies: [],
+  enemyBullets: [],
+  explosions: [],
+  powerUps: [],
+  stars: [],
+  keys: {},
+  boss: null,
+  shield: false
+};
+
+// PLAYER SHIP
+let player = {
+  x: 200, y: 550, w: 40, h: 35, speed: 6,
+  gun: 1
+};
+
+// BACKGROUND STARS
+for(let i=0;i<100;i++){
+  game.stars.push({
+    x: Math.random()*480,
+    y: Math.random()*650,
+    size: Math.random()*2+1,
+    speed: Math.random()*2+1
+  });
+}
+
+// PLAYER SHOOT
+function shoot(){
+  if(!game.started || game.over) return;
+  if(player.gun === 1){
+    game.bullets.push({x: player.x+17, y: player.y-10, w: 6, h: 12, speed: 10});
+  }else{
+    game.bullets.push({x: player.x+5, y: player.y-10, w: 6, h: 12, speed: 10});
+    game.bullets.push({x: player.x+29, y: player.y-10, w: 6, h: 12, speed: 10});
+  }
+}
+
+// SPAWN ENEMY SHIPS (SLOWER NOW!)
+function spawnEnemy(){
+  if(!game.started || game.over || game.boss) return;
+  game.enemies.push({
+    x: Math.random()*420, y: -30, w: 28, h: 28, speed: Math.random()*1.5+2,
+    shootTimer: Math.random()*80+40
+  });
+}
+setInterval(spawnEnemy, 1400);
+
+// SPAWN GIANT BOSS
+function spawnBoss(){
+  if(game.boss) return;
+  game.boss = {
+    x: 190, y: 60, w: 100, h: 80, hp: 300, speed: 2
+  };
+}
+
+// COLLISION DETECTION
+function checkCollision(a, b){
+  return a.x < b.x + b.w &&
+         a.x + a.w > b.x &&
+         a.y < b.y + b.h &&
+         a.y + a.h > b.y;
+}
+
+// CREATE EXPLOSION EFFECT
+function createExplosion(x, y){
+  game.explosions.push({x, y, time: 0});
+}
+
+// SPAWN POWER-UP ITEMS
+function spawnPowerUp(x, y, type){
+  game.powerUps.push({x, y, type});
+}
+
+// KEYBOARD CONTROLS
+document.onkeydown = e => { game.keys[e.key] = true; if(e.code=="Space") shoot(); }
+document.onkeyup = e => { game.keys[e.key] = false; }
+
+// START GAME ON CLICK
+canvas.addEventListener('click', () => {
+  if (!game.started) {
+    game.started = true;
+  }
+});
+
+// MAIN GAME LOOP
+function drawGame(){
+  // CLEAR SCREEN
+  ctx.fillStyle = "#020210";
+  ctx.fillRect(0,0,480,650);
+
+  // DRAW STARS BACKGROUND
+  ctx.fillStyle = "#fff";
+  game.stars.forEach(s => {
+    ctx.fillRect(s.x, s.y, s.size, s.size);
+    s.y += s.speed;
+    if(s.y > 650) s.y = 0;
+  });
+
+  // START SCREEN
+  if (!game.started) {
+    ctx.fillStyle = "#fff";
+    ctx.font = "50px Arial";
+    ctx.fillText("SPACE FIGHTER", 60, 220);
+    ctx.font = "32px Arial";
+    ctx.fillText("CLICK TO START", 110, 320);
+    requestAnimationFrame(drawGame);
+    return;
+  }
+
+  // PLAYER MOVEMENT
+  if(!game.over){
+    if(game.keys["ArrowLeft"] && player.x > 0) player.x -= player.speed;
+    if(game.keys["ArrowRight"] && player.x < 440) player.x += player.speed;
+    if(game.keys["ArrowUp"] && player.y > 0) player.y -= player.speed;
+    if(game.keys["ArrowDown"] && player.y < 610) player.y += player.speed;
+  }
+
+  // DRAW PLAYER BULLETS
+  ctx.fillStyle = "#0ff";
+  game.bullets.forEach((b, i) => {
+    b.y -= b.speed;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    if(b.y < -20) game.bullets.splice(i, 1);
+  });
+
+  // DRAW ENEMY SHIPS
+  ctx.fillStyle = "#f44";
+  game.enemies.forEach((e, i) => {
+    e.y += e.speed;
+    ctx.fillRect(e.x, e.y, e.w, e.h);
+    e.shootTimer--;
+    
+    // ENEMY SHOOT BACK
+    if(e.shootTimer < 0){
+      game.enemyBullets.push({x: e.x+12, y: e.y+28, speed: 4});
+      e.shootTimer = Math.random()*60+50;
+    }
+    
+    // IF ENEMY ESCAPES
+    if(e.y > 650){
+      game.enemies.splice(i, 1);
+      game.lives--;
+    }
+  });
+
+  // DRAW ENEMY BULLETS
+  ctx.fillStyle = "#fa0";
+  game.enemyBullets.forEach((b, i) => {
+    b.y += b.speed;
+    ctx.fillRect(b.x, b.y, 6, 10);
+    if(b.y > 660) game.enemyBullets.splice(i, 1);
+  });
+
+  // DRAW EXPLOSIONS
+  game.explosions.forEach((ex, i) => {
+    ctx.fillStyle = "#ff0";
+    ctx.beginPath();
+    ctx.arc(ex.x, ex.y, ex.time*2.5, 0, Math.PI*2);
+    ctx.fill();
+    ex.time++;
+    if(ex.time > 8) game.explosions.splice(i, 1);
+  });
+
+  // DRAW POWER-UPS
+  game.powerUps.forEach((item, i) => {
+    item.y += 3;
+    ctx.fillStyle = item.type === 0 ? "#48f" : "#fc0";
+    ctx.beginPath();
+    ctx.arc(item.x+12, item.y+12, 12, 0, Math.PI*2);
+    ctx.fill();
+    
+    if(item.y > 660) game.powerUps.splice(i, 1);
+    
+    // COLLECT POWER-UP
+    if(checkCollision(item, player)){
+      if(item.type === 0) player.gun = 2;
+      if(item.type === 1){
+        game.shield = true;
+        setTimeout(() => game.shield = false, 5000);
+      }
+      game.powerUps.splice(i, 1);
+    }
+  });
+
+  // DRAW BOSS
+  if(game.boss){
+    ctx.fillStyle = "#c02";
+    ctx.fillRect(game.boss.x, game.boss.y, game.boss.w, game.boss.h);
+    
+    // BOSS MOVEMENT
+    game.boss.x += game.boss.speed;
+    if(game.boss.x < 50 || game.boss.x > 330) game.boss.speed *= -1;
+    
+    // BOSS HEALTH BAR
+    ctx.fillStyle = "#600";
+    ctx.fillRect(100, 30, 280, 12);
+    ctx.fillStyle = "#f00";
+    ctx.fillRect(100, 30, game.boss.hp * 0.93, 12);
+  }
+
+  // DRAW PLAYER
+  if(!game.over){
+    ctx.fillStyle = "#48f";
+    ctx.fillRect(player.x, player.y, player.w, player.h);
+    
+    // SHIELD EFFECT
+    if(game.shield){
+      ctx.strokeStyle = "#fc0";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(player.x+20, player.y+17, 30, 0, Math.PI*2);
+      ctx.stroke();
+    }
+  }
+
+  // BULLETS HIT ENEMIES
+  game.bullets.forEach((bullet, bulletIndex) => {
+    game.enemies.forEach((enemy, enemyIndex) => {
+      if(checkCollision(bullet, enemy)){
+        createExplosion(enemy.x+14, enemy.y+14);
+        game.bullets.splice(bulletIndex, 1);
+        game.enemies.splice(enemyIndex, 1);
+        game.score += 10;
+        
+        // 30% CHANCE TO DROP POWER-UP
+        if(Math.random() < 0.3) spawnPowerUp(enemy.x, enemy.y, Math.random()>0.5 ? 0 : 1);
+      }
+    });
+
+    // BULLETS HIT BOSS
+    if(game.boss && checkCollision(bullet, game.boss)){
+      game.bullets.splice(bulletIndex, 1);
+      game.boss.hp -= 5;
+      
+      if(game.boss.hp <= 0){
+        createExplosion(game.boss.x+50, game.boss.y+40);
+        game.score += 500;
+        game.boss = null;
+        game.level++;
+      }
+    }
+  });
+
+  // PLAYER GETS HURT
+  if(!game.shield){
+    game.enemies.forEach((e, i) => {
+      if(checkCollision(e, player)){
+        createExplosion(player.x+20, player.y+17);
+        game.enemies.splice(i, 1);
+        game.lives--;
+      }
+    });
+
+    game.enemyBullets.forEach((b, i) => {
+      if(checkCollision(b, player)){
+        game.enemyBullets.splice(i, 1);
+        game.lives--;
+      }
+    });
+  }
+
+  // GAME OVER CONDITION
+  if(game.lives < 0) game.over = true;
+
+  // SPAWN BOSS EVERY 1000 POINTS
+  if(game.score >= 1000 * game.level && !game.boss) spawnBoss();
+
+  // GAME UI (ENGLISH)
+  ctx.fillStyle = "#fff";
+  ctx.font = "22px Arial";
+  ctx.fillText("Score: " + game.score, 20, 30);
+  ctx.fillText("Lives: " + game.lives, 360, 30);
+  ctx.fillText("Level: " + game.level, 210, 30);
+
+  // GAME OVER TEXT
+  if(game.over){
+    ctx.fillStyle = "#f00";
+    ctx.font = "50px Arial";
+    ctx.fillText("GAME OVER", 120, 300);
+  }
+
+  requestAnimationFrame(drawGame);
+}
+
+drawGame();
+</script>
+</body>
+</html>
